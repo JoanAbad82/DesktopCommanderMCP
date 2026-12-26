@@ -237,6 +237,10 @@ async function checkMalformedReviews() {
 }
 
 // Keep the POSIX fixtures and their assertions without imposing Bash commands on Windows.
+function quotePosixPath(file) {
+  return "'" + file.replaceAll("'", "'\\''") + "'";
+}
+
 async function checkPosixReviewCommands(reviewScript) {
   // A program the check can't see ($t) runs in a normal call, so it doesn't stop a review either.
   const hiddenArgs = { ...args, command: 'printf review-ok; t=true; $t' };
@@ -253,8 +257,8 @@ async function checkPosixReviewCommands(reviewScript) {
   await configManager.setValue('blockedCommands', ['printf', 'echo', 'nice']);
   try {
     for (const [command, note] of [
-      [`nice bash ${reviewScript}`, `could not check the commands in ${reviewScript}`],
-      [`t=bash; nice $t ${reviewScript}`, 'could not check the program this command runs ($t)'],
+      [`nice bash ${quotePosixPath(reviewScript)}`, `could not check the commands in ${reviewScript}`],
+      [`t=bash; nice $t ${quotePosixPath(reviewScript)}`, 'could not check the program this command runs ($t)'],
     ]) {
       const wrapped = { ...args, command };
       const review = await reviewDeviceCall({ arguments: wrapped });
@@ -263,7 +267,7 @@ async function checkPosixReviewCommands(reviewScript) {
       assert(!run.isError && answerText(run).includes('review-ok'), answerText(run));
       assert(answerText(run).includes(note), answerText(run));
     }
-    assert((await startReviewedProcess({ ...args, command: `nice bash ${reviewScript}; echo second` }, new Set(['nice']))).isError);
+    assert((await startReviewedProcess({ ...args, command: `nice bash ${quotePosixPath(reviewScript)}; echo second` }, new Set(['nice']))).isError);
   } finally {
     await configManager.setValue('blockedCommands', ['printf', 'echo']);
   }
@@ -279,10 +283,11 @@ async function checkPosixRemoteHidden(remote, marked) {
 }
 
 async function checkPosixRemoteScript(reviewScript) {
-  await configManager.setValue('blockedCommands', ['printf', 'echo', 'nice']);
-  const remoteScript = await connectToServer('review-test-remote-script', { ...process.env, DC_REMOTE_DEVICE: 'true' });
+  let remoteScript;
   try {
-    const wrapped = { ...args, command: `nice bash ${reviewScript}` };
+    await configManager.setValue('blockedCommands', ['printf', 'echo', 'nice']);
+    remoteScript = await connectToServer('review-test-remote-script', { ...process.env, DC_REMOTE_DEVICE: 'true' });
+    const wrapped = { ...args, command: `nice bash ${quotePosixPath(reviewScript)}` };
     const once = await remoteScript.callTool({ name: 'start_process', arguments: wrapped, _meta: { remote: true, review_once: true } });
     assert(!once.isError && answerText(once).includes('review-ok'), answerText(once));
     assert(answerText(once).includes(`could not check the commands in ${reviewScript}`), answerText(once));
